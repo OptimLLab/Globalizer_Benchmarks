@@ -44,6 +44,35 @@ int main(int argc, char* argv[])
   std::cout << "\n\n" << std::endl;
   
   GlobalOptimizationProblemManager manager;
+  if (argc > 1 && std::string(argv[1]) == "gklsC_mco")
+  {
+    if (argc != 4)
+    {
+      std::cerr << "Usage: " << argv[0] << " gklsC_mco <library> <problemIndex 1..100>\n";
+      return 1;
+    }
+    if (manager.LoadProblemLibrary(argv[2]) != GlobalOptimizationProblemManager::OK_)
+      return 1;
+
+    auto* problem = manager.GetProblem();
+    const std::string index = argv[3];
+    if (!problem || problem->GetDimension() != 2 ||
+        problem->GetNumberOfConstraints() != 2 || problem->GetNumberOfCriterions() != 2 ||
+        problem->SetParameter("problemIndex", index) != IGlobalOptimizationProblem::PROBLEM_OK ||
+        problem->Initialize() != IGlobalOptimizationProblem::PROBLEM_OK)
+    {
+      std::cerr << "Cannot initialize gklsC_mco instance " << index << '\n';
+      return 1;
+    }
+
+    const std::vector<double> x{0.0, 0.0};
+    std::vector<std::string> discrete;
+    const char* names[] = {"g1", "g2", "f1", "f2"};
+    std::cout << "gklsC_mco #" << index << " at (0, 0)\n";
+    for (int i = 0; i < 4; ++i)
+      std::cout << names[i] << " = " << problem->CalculateFunctionals(x, discrete, i) << '\n';
+    return 0;
+  }
   
 
   IGlobalOptimizationProblem* problemX2 = 0;
