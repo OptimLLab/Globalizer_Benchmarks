@@ -46,7 +46,20 @@ int iOptProblem::Initialize()
   if (!mIsInitialized)
   {
 #ifndef WIN32
-    mLibpython_handle = dlopen("/home/lebedev_i/miniconda3/lib/libpython3.9.so", RTLD_LAZY | RTLD_GLOBAL);
+    // libpython - в общее пространство символов (RTLD_GLOBAL): модули расширения Python (numpy,
+    // torch...) берут из него символы интерпретатора. Путь - той libpython, что уже загружена с
+    // этой библиотекой (dladdr функции Python), а не путь конкретного компьютера; RTLD_NOLOAD -
+    // не загружать вторую копию. Запасной вариант - libpython сборки (PYLIBNAME из CMakeLists.txt).
+    if (mLibpython_handle == nullptr)
+    {
+      Dl_info info;
+      if (dladdr(reinterpret_cast<void*>(&Py_IsInitialized), &info) != 0 && info.dli_fname != nullptr)
+        mLibpython_handle = dlopen(info.dli_fname, RTLD_LAZY | RTLD_GLOBAL | RTLD_NOLOAD);
+#ifdef PYLIBNAME
+      if (mLibpython_handle == nullptr)
+        mLibpython_handle = dlopen(PYLIBNAME, RTLD_LAZY | RTLD_GLOBAL);
+#endif
+    }
 #endif
 
     if (mPyFilePath == "")

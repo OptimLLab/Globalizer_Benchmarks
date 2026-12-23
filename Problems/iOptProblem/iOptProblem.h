@@ -30,7 +30,7 @@ protected:
   /// Интерфейс для подключения задач на языке python
   std::shared_ptr<TPythonModuleWrapper> mFunction;
   /// Путь до python в linux
-  void* mLibpython_handle;
+  void* mLibpython_handle = nullptr;
 
   /// Имена параметров
   std::vector<std::string> problemParametersNames;
