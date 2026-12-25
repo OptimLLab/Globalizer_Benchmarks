@@ -160,14 +160,6 @@ if (${GLOBALIZER_BENCHMARKS_BUILD_APPLICATION})
   set_target_properties(${GLOBALIZER_BENCHMARKS_PROJECT_NAME} PROPERTIES OUTPUT_NAME_RELEASE ${GLOBALIZER_BENCHMARKS_EXECUTABLE_NAME_RELEASE})
 endif()
 
-#add tests
-if(${GLOBALIZER_BENCHMARKS_BUILD_TESTS})
-  enable_testing()
-  add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/gtest)
-  add_subdirectory(${PROJECT_SOURCE_DIR}/tests)
-endif()
-
-
 # add problems
 
 message("Start build problems!")
@@ -177,6 +169,11 @@ foreach(subdir ${SUBDIRS})
 	add_subdirectory(${subdir})
 endforeach()
 
+if(${GLOBALIZER_BENCHMARKS_BUILD_TESTS})
+  enable_testing()
+  add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/gtest)
+  add_subdirectory(${PROJECT_SOURCE_DIR}/tests)
+endif()
 
 if(${GLOBALIZER_BENCHMARKS_CMAKE_VERBOSE})
   print_build_config()
