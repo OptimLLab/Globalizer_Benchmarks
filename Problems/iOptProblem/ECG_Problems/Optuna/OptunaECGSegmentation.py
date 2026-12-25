@@ -1,56 +1,17 @@
-import numpy as np
-from trial import Point
-from trial import FunctionValue
-from problem import Problem
-from sklearn.svm import SVC
-from sklearn.model_selection import cross_val_score
-from typing import Dict, List
+
 from sklearn.utils import shuffle
 import csv
-from sklearn.model_selection import StratifiedKFold
-from pathlib import Path
 from urllib.parse import urlencode
 import requests
 import zipfile
 import os
 import optuna
 import warnings
-import warnings
 warnings.filterwarnings('ignore', category=UserWarning)
 
-from ClassificationScripts.dataset import ECGDataset
-from ClassificationScripts.model import MobileNetV3Small1D
-from trial import Point
-from trial import FunctionValue
-from problem import Problem
-from typing import Dict
-from sklearn.model_selection import train_test_split
-import numpy as np
-import wfdb
-from torch.utils.data import Dataset, DataLoader
-import torch
-import torch.nn as nn
-import os
-from pathlib import Path
-from ClassificationScripts.dataset import ECGDataset
-from ClassificationScripts.model import MobileNetV3Small1D
-from trial import Point
-from trial import FunctionValue
-from problem import Problem
-from typing import Dict
-from sklearn.model_selection import train_test_split
-import numpy as np
-import wfdb
-from torch.utils.data import Dataset, DataLoader
-import torch
-import torch.nn as nn
-import os
-import argparse
 import random
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
-
 import numpy as np
 import torch
 import torch.nn as nn
@@ -59,6 +20,72 @@ from torch.utils.data import DataLoader, Dataset
 
 from pathlib import Path
 from datetime import datetime
+import sys
+
+
+
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
+from trial import Point
+from trial import FunctionValue
+from problem import Problem
+from Globalizer_problem import GlobalizerProblem
+
+def train_val_test_split(
+    samples: Sequence,
+    *,
+    val_frac: float,
+    test_frac: float,
+    seed: int,
+    shuffle: bool = True,
+) -> Tuple[List, List, List]:
+    if not (0.0 <= val_frac <= 1.0):
+        raise ValueError(f"val_frac must be in [0,1], got {val_frac}")
+    if not (0.0 <= test_frac <= 1.0):
+        raise ValueError(f"test_frac must be in [0,1], got {test_frac}")
+    if val_frac + test_frac > 1.0:
+        raise ValueError(
+            f"val_frac + test_frac must be <= 1, got {val_frac + test_frac}"
+        )
+
+    idx = np.arange(len(samples))
+    rng = np.random.default_rng(seed)
+    if shuffle:
+        rng.shuffle(idx)
+
+    n = len(samples)
+    n_val = int(n * val_frac)
+    n_test = int(n * test_frac)
+
+    val_idx = idx[:n_val]
+    test_idx = idx[n_val:n_val + n_test]
+    train_idx = idx[n_val + n_test:]
+
+    train = [samples[i] for i in train_idx.tolist()]
+    val = [samples[i] for i in val_idx.tolist()]
+    test = [samples[i] for i in test_idx.tolist()]
+    return train, val, test
+
+
+def downloadSegmentationDataset():
+    path = Path(__file__).parent
+
+    base_url = 'https://cloud-api.yandex.net/v1/disk/public/resources/download?'
+    public_key = 'https://disk.yandex.ru/d/RMdAQFReZXexBg'
+
+    final_url = base_url + urlencode(dict(public_key=public_key))
+    response = requests.get(final_url)
+    download_url = response.json()['href']
+
+    download_response = requests.get(download_url)
+    with open(path / 'datasets.zip', 'wb') as f:
+        f.write(download_response.content)
+
+    Path(path / 'datasets').mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(path / 'datasets.zip') as f:
+        f.extractall(path=(path / 'datasets' / 'ECGSegmentation'))
+
+    os.remove(path / 'datasets.zip')
 
 
 def save_trial_callback(study, trial):
@@ -68,7 +95,7 @@ def save_trial_callback(study, trial):
         best_trial = study.best_trial
         best_value = best_trial.value
         best_params = best_trial.params
-        
+
         # Записываем информацию о текущем испытании и лучшем результате
         f.write("=" * 60 + "\n")
         f.write(f"Trial {trial.number}:\n")
@@ -689,8 +716,6 @@ def evaluate(model: nn.Module, loader: DataLoader, criterion: nn.Module, device:
 
 
 
-
-
 class OptunaECGSegmentation(Problem):
     def __init__(self, n_trials: int = 100, timeout: int = None):
         super().__init__()
@@ -704,15 +729,16 @@ class OptunaECGSegmentation(Problem):
         set_seed(int(42))
 
         current_dir = Path.cwd()
-        self.data_dir = Path("ECGSegmentation/")
+        self.data_dir = Path("datasets/ECGSegmentation/")
         self.signal_suffix = str("_signal.npy")
         self.labels_suffix = str("_labels.npy")
 
         self.samples = collect_samples(self.data_dir, signal_suffix=self.signal_suffix,
                                        labels_suffix=self.labels_suffix)
-        train_s, val_s = train_val_split(
+        train_s, val_s, test_s = train_val_test_split(
             self.samples,
-            val_frac=0.2,
+            val_frac=0.15,
+            test_frac=0.15,
             seed=42,
             shuffle=True,
         )
@@ -721,11 +747,12 @@ class OptunaECGSegmentation(Problem):
         self.label_channel_idx = 0
         self.normalize = True
 
-        self.train_ds = NpySegmentationDataset(train_s, normalize=self.normalize,
-                                               label_channel_idx=self.label_channel_idx,
-                                               signal_layout=self.signal_layout)
+        self.train_ds = NpySegmentationDataset(train_s, normalize=self.normalize, label_channel_idx=self.label_channel_idx,
+                                          signal_layout=self.signal_layout)
         self.val_ds = NpySegmentationDataset(val_s, normalize=self.normalize, label_channel_idx=self.label_channel_idx,
-                                             signal_layout=self.signal_layout)
+                                        signal_layout=self.signal_layout)
+        self.test_ds = NpySegmentationDataset(test_s, normalize=self.normalize, label_channel_idx=self.label_channel_idx,
+                                        signal_layout=self.signal_layout)
 
         self.x0, self.y0 = self.train_ds[0]
         self.in_channels = int(self.x0.shape[0])
@@ -735,7 +762,29 @@ class OptunaECGSegmentation(Problem):
             self.num_classes = infer_num_classes(self.samples, label_channel_idx=self.label_channel_idx)
         self.num_classes = int(self.num_classes)
 
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        GPU_count = torch.cuda.device_count()
+        print(f"Доступно GPU: {GPU_count}")
+        for i in range(GPU_count):
+            print(f"GPU {i}: {torch.cuda.get_device_name(i)}")
+
+        self.gpu_id = 0
+        if GPU_count != 0:
+            self.gpu_id = 0
+
+            self.device = torch.device(f"cuda:{self.gpu_id}")
+
+            torch.device(f"{self.device}")
+
+        else:
+            self.device = "cpu"
+
+        self.batch_size = 128
+        self.train_loader = DataLoader(self.train_ds, batch_size=self.batch_size, shuffle=True, num_workers=0,
+                                  pin_memory=(str(self.device).startswith("cpu")))
+        self.val_loader = DataLoader(self.val_ds, batch_size=self.batch_size, shuffle=False, num_workers=0,
+                                pin_memory=(str(self.device).startswith("cpu")))
+        self.test_loader = DataLoader(self.test_ds, batch_size=self.batch_size, shuffle=False, num_workers=0,
+                                pin_memory=(str(self.device).startswith("cpu")))
 
         self.float_variable_names = np.array(["P parameter", "Depth"], dtype=str)
         self.lower_bound_of_float_variables = [0.0, 2.0]
@@ -794,23 +843,18 @@ class OptunaECGSegmentation(Problem):
                                 weight_decay=0.0,
                                 )
 
-        batch_size = 32
+
         num_workers = 0
 
-        train_loader = DataLoader(self.train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers,
-                                  pin_memory=(str(self.device).startswith("cuda")))
-        val_loader = DataLoader(self.val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers,
-                                pin_memory=(str(self.device).startswith("cuda")))
-
-        epochs = 40
+        epochs = 3
         save_best_path = "best.pt"
         if save_best_path is not None:
             save_best_path = str(save_best_path)
 
         best = -1e18
         for epoch in range(1, epochs + 1):
-            tr = train_one_epoch(model, train_loader, optim, criterion, self.device)
-            va = evaluate(model, val_loader, criterion, self.device)
+            tr = train_one_epoch(model, self.train_loader, optim, criterion, self.device)
+            va = evaluate(model, self.val_loader, criterion, self.device)
 
             logs = {
                 "epoch": epoch,
@@ -821,7 +865,6 @@ class OptunaECGSegmentation(Problem):
                 "val_accuracy": va["accuracy"],
                 "val_macro_f1": va["macro_f1"],
             }
-            #print(" | ".join([f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}" for k, v in logs.items()]))
 
             score = float(logs["val_macro_f1"])
             if score > best:
@@ -829,7 +872,6 @@ class OptunaECGSegmentation(Problem):
                 if save_best_path:
                     Path(save_best_path).parent.mkdir(parents=True, exist_ok=True)
                     torch.save(model.state_dict(), save_best_path)
-                    #print(f"  -> saved best to {save_best_path} (val_macro_f1={best:.4f})")
 
 
         return -best
@@ -874,6 +916,8 @@ class OptunaECGSegmentation(Problem):
 
 if __name__ == '__main__':
 
+    downloadSegmentationDataset()
+
     with open("segmentation_trials_log.txt", "a", encoding="utf-8") as f:
         current_datetime = datetime.now()
 
@@ -884,7 +928,7 @@ if __name__ == '__main__':
 
     # Создаем оптимизатор
     svm_optimizer = OptunaECGSegmentation(
-        n_trials=320,  # Количество испытаний
+        n_trials=16,  # Количество испытаний
         timeout=10*3600  # Максимальное время в секундах (1 час)
     )
 
