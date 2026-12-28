@@ -46,6 +46,13 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Check out GCGen for gklsC_mco
+      uses: actions/checkout@v4
+      with:
+        repository: OptimLLab/GCGen
+        ref: 98723a9e281107d6726a6cef4e1eca8ebd883ca3
+        path: _deps/GCGen
+
     - name: Set reusable strings
       # Turn repeated input strings (such as the build output directory) into step outputs. These step outputs can be used throughout the workflow file.
       id: strings
@@ -69,6 +76,7 @@ jobs:
         -DCMAKE_C_COMPILER=${{ matrix.c_compiler }}
         -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
         -S ${{ github.workspace }} -DGLOBALIZER_BENCHMARKS_USE_CUDA=OFF -DGLOBALIZER_BENCHMARKS_BUILD_TESTS=ON -Drastrigin_build=ON -DX2_build=ON
+        -DGLOBALIZER_BENCHMARKS_BUILD_APPLICATION=ON -DgklsC_mco_build=ON "-DGKLS_MCO_GCGEN_DIR=${{ github.workspace }}/_deps/GCGen"
 
     - name: Build
       # Build your program with the given configuration. Note that --config is needed because the default Windows generator is a multi-config generator (Visual Studio generator).
@@ -78,8 +86,5 @@ jobs:
       working-directory: ${{ steps.strings.outputs.build-output-dir }}
       # Execute tests defined by the CMake configuration. Note that --build-config is needed because the default Windows generator is a multi-config generator (Visual Studio generator).
       # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
-      run: |
-        cd ../
-        ./_bin/Globalizer_Benchmarks_tests
-        #ctest --build-config ${{ matrix.build_type }}
+      run: ctest -C ${{ matrix.build_type }} --output-on-failure
       

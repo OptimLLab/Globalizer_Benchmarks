@@ -22,3 +22,11 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
 endif()
 
 add_test(all_tests ${TESTS_OUTPUT_DIRECTORY}/${PROJECT_NAME_STR})
+
+if(TARGET gklsC_mco)
+  add_dependencies(${PROJECT_NAME_STR} gklsC_mco)
+  target_compile_definitions(${PROJECT_NAME_STR} PRIVATE GKLS_MCO_LIBRARY="$<TARGET_FILE:gklsC_mco>")
+  if(TARGET Globalizer_Benchmarks)
+    add_test(NAME gkls_mco_example COMMAND Globalizer_Benchmarks gklsC_mco "$<TARGET_FILE:gklsC_mco>" 100)
+  endif()
+endif()
